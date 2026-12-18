@@ -1,0 +1,91 @@
+name: Build
+
+# Only when asked for: nothing is built or released on a push.
+#   gh workflow run build.yml -f tag=v0.1.0     builds and publishes the release
+#   gh workflow run build.yml                   builds only (artifacts)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (vX.Y.Z, matching VERSION); empty: build without a release"
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches VERSION
+        env:
+          TAG: ${{ inputs.tag }}
+        run: '[ -z "$TAG" ] || [ "$TAG" = "v$(cat VERSION)" ]'
+      - run: cmake -S . -B build-tests -DQUAD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-tests -j && ./build-tests/engine_test
+      - run: node tests/panel_test.js
+
+  macos:
+    needs: tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: |
+          cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --config Release
+      - name: Runs on macOS 11 and later (Monterey included), on both processors
+        run: |
+          B="externals/quadrant2~.mxo/Contents/MacOS/quadrant2~"
+          lipo "$B" -verify_arch arm64 x86_64
+          for a in arm64 x86_64; do
+            v=$(xcrun vtool -arch $a -show-build "$B" | awk '/minos|version/ {print $2; exit}')
+            echo "$a: minimum macOS $v"
+            [ "${v%%.*}" -le 11 ]
+          done
+      - run: cd externals && ditto -c -k --keepParent "quadrant2~.mxo" ../mxo.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: mxo.zip, retention-days: 3 }
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with: { name: win, path: "externals/quadrant2~.mxe64", retention-days: 3 }
+
+  package:
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - name: Assemble the device folder
+        run: |
+          V=$(cat VERSION); D="dist/QUADRANT2"; mkdir -p "$D"
+          python3 tools/make_device.py "$D/QUADRANT2.amxd"
+          cp device/quadrant2_panel.js LICENSE "$D/"
+          (cd "$D" && unzip -q ../../art/mac/mxo.zip)
+          cp "art/win/quadrant2~.mxe64" "$D/"
+          cp docs/*.pdf dist/ && cp "docs/QUADRANT2 User Manual.pdf" "$D/"
+          (cd dist && zip -qr "QUADRANT2-$V.zip" QUADRANT2)
+      - uses: actions/upload-artifact@v4
+        with: { name: QUADRANT2, path: dist, retention-days: 7 }
+      - name: Release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          shopt -s nullglob
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "QUADRANT2 $TAG" \
+            --notes "QUADRANT2 $TAG for Max for Live, macOS 11 or later and Windows. The two ROM files it needs are not included. Not affiliated with Alesis." \
+            dist/QUADRANT2-*.zip dist/*.pdf

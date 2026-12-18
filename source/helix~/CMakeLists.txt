@@ -1,0 +1,18 @@
+set_property(DIRECTORY PROPERTY max::external YES)
+set(AUTHOR_DOMAIN "com.ticcoross")
+set(COPYRIGHT_STRING "Copyright (c) 2026 Transistor Labs. AGPL-3.0. Emulation from Lemus.")
+set(GIT_VERSION_TAG "${HELIX_VERSION}")
+
+project(helix_tilde C CXX)
+
+target_sources(helix_tilde PRIVATE helix~.cpp ${HELIX_SOURCES})
+target_include_directories(helix_tilde PRIVATE ${HELIX_INCLUDES})
+set_target_properties(helix_tilde PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(WIN32)
+	target_compile_definitions(helix_tilde PRIVATE NOMINMAX)
+endif()
+if(MSVC)
+	target_compile_options(helix_tilde PRIVATE /O2 /utf-8 /EHsc)
+else()
+	target_compile_options(helix_tilde PRIVATE -O3)
+endif()
