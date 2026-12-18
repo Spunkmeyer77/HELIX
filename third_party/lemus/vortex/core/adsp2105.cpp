@@ -8,7 +8,18 @@
 namespace vortex {
 
 namespace {
+// HELIX: Microsoft's compiler has no __builtin_clz
+#if defined(_MSC_VER)
+inline int countl_zero32(uint32_t v)
+{
+	int n = 0;
+	for (uint32_t bit = 0x80000000u; bit != 0 && (v & bit) == 0; bit >>= 1)
+		++n;
+	return n;
+}
+#else
 inline int countl_zero32(uint32_t v) { return v ? __builtin_clz(v) : 32; }
+#endif
 inline int countl_one32(uint32_t v) { return countl_zero32(~v); }
 } // namespace
 

@@ -22,7 +22,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: '[ -z "$TAG" ] || [ "$TAG" = "v$(cat VERSION)" ]'
-      - run: cmake -S . -B build-tests -DQUAD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-tests -j && ./build-tests/engine_test
+      - run: cmake -S . -B build-tests -DHELIX_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-tests -j && ./build-tests/engine_test
       - run: node tests/panel_test.js
 
   macos:
@@ -37,14 +37,14 @@ jobs:
           cmake --build build --config Release
       - name: Runs on macOS 11 and later (Monterey included), on both processors
         run: |
-          B="externals/quadrant2~.mxo/Contents/MacOS/quadrant2~"
+          B="externals/helix~.mxo/Contents/MacOS/helix~"
           lipo "$B" -verify_arch arm64 x86_64
           for a in arm64 x86_64; do
             v=$(xcrun vtool -arch $a -show-build "$B" | awk '/minos|version/ {print $2; exit}')
             echo "$a: minimum macOS $v"
             [ "${v%%.*}" -le 11 ]
           done
-      - run: cd externals && ditto -c -k --keepParent "quadrant2~.mxo" ../mxo.zip
+      - run: cd externals && ditto -c -k --keepParent "helix~.mxo" ../mxo.zip
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: mxo.zip, retention-days: 3 }
 
@@ -59,7 +59,7 @@ jobs:
           cmake -S . -B build -A x64
           cmake --build build --config Release
       - uses: actions/upload-artifact@v4
-        with: { name: win, path: "externals/quadrant2~.mxe64", retention-days: 3 }
+        with: { name: win, path: "externals/helix~.mxe64", retention-days: 3 }
 
   package:
     needs: [macos, windows]
@@ -70,15 +70,15 @@ jobs:
         with: { path: art }
       - name: Assemble the device folder
         run: |
-          V=$(cat VERSION); D="dist/QUADRANT2"; mkdir -p "$D"
-          python3 tools/make_device.py "$D/QUADRANT2.amxd"
-          cp device/quadrant2_panel.js LICENSE "$D/"
+          V=$(cat VERSION); D="dist/HELIX"; mkdir -p "$D"
+          python3 tools/make_device.py "$D/HELIX.amxd"
+          cp device/helix_panel.js LICENSE "$D/"
           (cd "$D" && unzip -q ../../art/mac/mxo.zip)
-          cp "art/win/quadrant2~.mxe64" "$D/"
-          cp docs/*.pdf dist/ && cp "docs/QUADRANT2 User Manual.pdf" "$D/"
-          (cd dist && zip -qr "QUADRANT2-$V.zip" QUADRANT2)
+          cp "art/win/helix~.mxe64" "$D/"
+          cp docs/*.pdf dist/ && cp "docs/HELIX User Manual.pdf" "$D/"
+          (cd dist && zip -qr "HELIX-$V.zip" HELIX)
       - uses: actions/upload-artifact@v4
-        with: { name: QUADRANT2, path: dist, retention-days: 7 }
+        with: { name: HELIX, path: dist, retention-days: 7 }
       - name: Release
         if: inputs.tag != ''
         env:
@@ -86,6 +86,6 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           shopt -s nullglob
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "QUADRANT2 $TAG" \
-            --notes "QUADRANT2 $TAG for Max for Live, macOS 11 or later and Windows. The two ROM files it needs are not included. Not affiliated with Alesis." \
-            dist/QUADRANT2-*.zip dist/*.pdf
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "HELIX $TAG" \
+            --notes "HELIX $TAG for Max for Live, macOS 11 or later and Windows. The ROM it needs (Vortex firmware 1.1) is not included. Not affiliated with Lexicon." \
+            dist/HELIX-*.zip dist/*.pdf
